@@ -8,7 +8,7 @@ import {
     normalizeSmartPattern,
     splitDialogueAndNarration,
     stripNonProse,
-} from './detector.js?v=1.13.31';
+} from './detector.js?v=1.13.35';
 import {
     buildCharacterAiPromptInjection,
     buildMetagamingPromptInjection,
@@ -35,7 +35,7 @@ const LEGACY_CHARACTER_AI_PROMPT_KEY = 'ttotto_weave_character_ai';
 const LEGACY_IMPORTANT_PROMPT_KEY = 'ttotto_important_prompts';
 const CHAT_STATE_KEY = 'ttotto';
 const LOG_PREFIX = '[🌀또또]';
-const EXTENSION_VERSION = '1.13.34';
+const EXTENSION_VERSION = '1.13.35';
 const BAN_OFFENSE_VERSION = 3;
 const MAX_OFFENSE_EVIDENCE = 1000;
 const ALLOWED_GENERATION_TYPES = new Set(['normal', 'regenerate', 'swipe', 'continue']);
@@ -4644,4 +4644,3 @@ if (events.APP_READY) {
 } else {
     void initialize().catch((error) => console.error(`${LOG_PREFIX} 초기화 실패`, error));
 }
-

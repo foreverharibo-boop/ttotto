@@ -254,9 +254,9 @@ test('영구 금지어는 30개를 넘어도 전부 압축 목록으로 주입�
         assert.match(prompt, new RegExp(`"forbidden-${index}"`));
     }
     assert.match(prompt, /Permanent banned expressions/);
-    assert.match(prompt, /case-insensitively/);
+    assert.match(prompt, /variations in capitalization/);
     assert.match(prompt, /previously violated despite instructions: "forbidden-44" violated 2 time\(s\)/);
-    assert.equal((prompt.match(/Never output, quote, refer to, or discuss/g) ?? []).length, 1);
+    assert.equal((prompt.match(/Do not output, quote, or mention any banned expression/g) ?? []).length, 1);
     assert.ok(prompt.length < 3000, `압축 주입문이 너무 깁니다: ${prompt.length}자`);
 });
 

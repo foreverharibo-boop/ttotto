@@ -855,7 +855,12 @@ export function buildInjection(patterns, maxPatterns = 6, exclusionInfo = {}) {
 
     if (compactTerms.length) {
         lines.push('Permanent banned expressions — global and character-specific; apply to all dialogue and narration, including formatted text, inner thoughts, quotations and code:');
-        lines.push('Never output, quote, refer to, or discuss any expression in the list below. Match case-insensitively and also avoid trivial capitalization, spacing, punctuation, hyphenation, or inflection variants and close paraphrases that name the same concept.');
+        if (mimoBans) {
+            lines.push('Never output, quote, refer to, or discuss any expression in the list below. Match case-insensitively and also avoid trivial capitalization, spacing, punctuation, hyphenation, or inflection variants and close paraphrases that name the same concept.');
+        } else {
+            lines.push('Do not output, quote, or mention any banned expression in the list below. This includes variations in capitalization, spacing, punctuation, or inflection, as well as prefixed, suffixed, hyphenated, compound, and derived forms. Do not reproduce the same expression through translation, synonyms, or indirect descriptions.');
+            lines.push('Rewrite violating sentences around the events, actions, and emotions they need to convey instead of merely replacing the banned expression. Remove unnecessary modifiers or figurative language, and convey necessary content without relying on prohibited expressions.');
+        }
         const escalated = compactTerms.filter((item) => item.escalated > 0);
         if (escalated.length && !mimoBans) {
             lines.push(`TOP PRIORITY — previously violated despite instructions: ${escalated.map((item) => `${JSON.stringify(item.term)} violated ${item.escalated} time(s)`).join('; ')}. Comply with zero exceptions.`);
@@ -866,7 +871,13 @@ export function buildInjection(patterns, maxPatterns = 6, exclusionInfo = {}) {
     }
 
     if (permanentStructures.length) {
-        lines.push('Permanent structure bans — apply strictly as written:');
+        if (mimoBans) {
+            lines.push('Permanent structure bans — apply strictly as written:');
+        } else {
+            lines.push('Permanent structure bans — prohibit the sentence construction and progression specified by each item.');
+            lines.push('Changing words, conjunctions, or endings, splitting or merging sentences, or reordering clauses is still a violation if the defining relationship of the prohibited structure remains.');
+            lines.push('Reconstruct the violating passage so that this defining relationship no longer remains, while preserving the intended content and characterization. Do not broaden the ban merely because the subject matter or emotions are similar.');
+        }
         permanentStructures.forEach((pattern) => lines.push(`- ${pattern.instruction}`));
     }
 
@@ -942,3 +953,4 @@ export function fingerprintMessages(messages) {
     const basis = messages.map((message) => `${message.id}:${message.characterUuid ?? ''}:${message.speaker}:${message.text}`).join('\n---\n');
     return stableHash(basis);
 }
+
