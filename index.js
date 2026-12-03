@@ -35,7 +35,7 @@ const LEGACY_CHARACTER_AI_PROMPT_KEY = 'ttotto_weave_character_ai';
 const LEGACY_IMPORTANT_PROMPT_KEY = 'ttotto_important_prompts';
 const CHAT_STATE_KEY = 'ttotto';
 const LOG_PREFIX = '[🌀또또]';
-const EXTENSION_VERSION = '1.13.35';
+const EXTENSION_VERSION = '1.13.36';
 const BAN_OFFENSE_VERSION = 3;
 const MAX_OFFENSE_EVIDENCE = 1000;
 const ALLOWED_GENERATION_TYPES = new Set(['normal', 'regenerate', 'swipe', 'continue']);
@@ -2299,7 +2299,7 @@ export function createResponseGuardPlan(body, type = observedGenerationType) {
 }
 
 function renderResponseGuardReport(report = getChatState(false)?.responseGuardReport) {
-    if (!uiReady) return;
+    if (!uiReady || !isUiVisible() || document.getElementById('ttotto-panel-patterns')?.hidden) return;
     const element = document.getElementById('ttotto-response-guard-status');
     if (!element) return;
     element.hidden = !report;
@@ -3332,86 +3332,116 @@ function saveRepetitionExclusions(value) {
     updateUi();
 }
 
+// The settings drawer can open independently of the wand popup.
+let uiVisibilityObserver = null;
+function isUiVisible() {
+    if (popupOpen) return true;
+    const content = document.querySelector('#ttotto-settings .inline-drawer-content');
+    return Boolean(content?.getClientRects?.().length);
+}
+function observeUiVisibility() {
+    if (uiVisibilityObserver || typeof ResizeObserver !== 'function') return;
+    const content = document.querySelector('#ttotto-settings .inline-drawer-content');
+    if (!content) return;
+    let wasVisible = isUiVisible();
+    uiVisibilityObserver = new ResizeObserver(() => {
+        const visible = isUiVisible();
+        const opened = visible && !wasVisible;
+        wasVisible = visible;
+        if (opened) updateUi();
+    });
+    uiVisibilityObserver.observe(content);
+}
+
 function updateUi(analysisOverride = null) {
-    if (!uiReady) return;
+    if (!uiReady || !isUiVisible()) return;
+    const patternsVisible = !document.getElementById('ttotto-panel-patterns').hidden;
+    const settingsVisible = !document.getElementById('ttotto-panel-settings').hidden;
     const settings = getSettings();
     const state = getChatState(false);
     const enabled = settings.enabled && (state?.enabled ?? false);
-    const analysis = analysisOverride ?? (enabled ? analyzeCurrentChat(false) : analysisCache ?? EMPTY_ANALYSIS);
+    const analysis = analysisOverride ?? (enabled && patternsVisible ? analyzeCurrentChat(false) : analysisCache ?? EMPTY_ANALYSIS);
 
-    document.getElementById('ttotto-all-chats-enabled').checked = settings.allChatsEnabled;
-    document.getElementById('ttotto-window-size').value = String(settings.windowSize);
-    document.getElementById('ttotto-sensitivity').value = settings.sensitivity;
-    document.getElementById('ttotto-narration-enabled').checked = settings.narrationEnabled;
-    document.getElementById('ttotto-dialogue-enabled').checked = settings.dialogueEnabled;
-    const echoCheckbox = document.getElementById('ttotto-echo-prevention-enabled');
-    if (echoCheckbox) echoCheckbox.checked = Boolean(settings.echoPreventionEnabled);
-    const strongEchoCheckbox = document.getElementById('ttotto-echo-prevention-strong');
-    if (strongEchoCheckbox) {
-        strongEchoCheckbox.checked = Boolean(settings.echoPreventionStrong);
-        strongEchoCheckbox.disabled = false;
+    if (settingsVisible) {
+        document.getElementById('ttotto-all-chats-enabled').checked = settings.allChatsEnabled;
+        document.getElementById('ttotto-window-size').value = String(settings.windowSize);
+        document.getElementById('ttotto-sensitivity').value = settings.sensitivity;
+        document.getElementById('ttotto-narration-enabled').checked = settings.narrationEnabled;
+        document.getElementById('ttotto-dialogue-enabled').checked = settings.dialogueEnabled;
+        const echoCheckbox = document.getElementById('ttotto-echo-prevention-enabled');
+        if (echoCheckbox) echoCheckbox.checked = Boolean(settings.echoPreventionEnabled);
+        const strongEchoCheckbox = document.getElementById('ttotto-echo-prevention-strong');
+        if (strongEchoCheckbox) {
+            strongEchoCheckbox.checked = Boolean(settings.echoPreventionStrong);
+            strongEchoCheckbox.disabled = false;
+        }
+        const strongBanCheckbox = document.getElementById('ttotto-ban-prevention-strong');
+        if (strongBanCheckbox) strongBanCheckbox.checked = Boolean(settings.banPreventionStrong);
+        const preserveLengthCheckbox = document.getElementById('ttotto-ban-preserve-length');
+        if (preserveLengthCheckbox) preserveLengthCheckbox.checked = Boolean(settings.banPreserveLength);
+        for (const [id, key] of [['ttotto-ban-prompt-mimo', 'banPromptMimo'], ['ttotto-echo-prompt-mimo', 'echoPromptMimo']]) {
+            const checkbox = document.getElementById(id);
+            if (checkbox) checkbox.checked = Boolean(settings[key]);
+        }
+        for (const [id, key] of [['ttotto-response-guard-enabled', 'responseGuardEnabled'],
+            ['ttotto-response-guard-ban', 'responseGuardBan'], ['ttotto-response-guard-echo', 'responseGuardEcho']]) {
+            const element = document.getElementById(id);
+            if (element) element.checked = Boolean(settings[key]);
+        }
+        const rewriteSelect = document.getElementById('ttotto-response-guard-rewrites');
+        if (rewriteSelect) rewriteSelect.value = String(settings.responseGuardMaxRewrites);
+        const confidenceSelect = document.getElementById('ttotto-response-guard-confidence');
+        if (confidenceSelect) confidenceSelect.value = String(settings.responseGuardMinConfidence);
+        const jevProviderSelect = document.getElementById('ttotto-jev-provider');
+        if (jevProviderSelect) jevProviderSelect.value = settings.jevProvider;
+        const jevKeyLabel = document.getElementById('ttotto-jev-key-label');
+        if (jevKeyLabel) jevKeyLabel.textContent = settings.jevProvider === 'nanogpt' ? 'NanoGPT API 키' : 'TypeSafe API 키';
+        const jevKeyInput = document.getElementById('ttotto-jev-key');
+        if (jevKeyInput) jevKeyInput.placeholder = settings.jevProvider === 'nanogpt' ? 'NanoGPT API 키 입력' : 'TypeSafe API 키 입력';
+        const keyStatus = document.getElementById('ttotto-jev-key-status');
+        if (keyStatus && !keyStatus.dataset.testing) keyStatus.textContent = readJevKey() ? '이 브라우저에 또또 키가 저장되어 있어요.' : 'Jev API 키를 연결해 주세요.';
+        const metagamingCheckbox = document.getElementById('ttotto-metagaming-prompt-enabled');
+        if (metagamingCheckbox) metagamingCheckbox.checked = Boolean(settings.metagamingPromptEnabled);
+        const characterAiCheckbox = document.getElementById('ttotto-character-ai-prompt-enabled');
+        if (characterAiCheckbox) characterAiCheckbox.checked = Boolean(settings.characterAiPromptEnabled);
+        renderPromptPlacements(settings);
+        renderPromptOrder(settings);
+        const dragBanMenuCheckbox = document.getElementById('ttotto-drag-ban-menu-enabled');
+        if (dragBanMenuCheckbox) dragBanMenuCheckbox.checked = Boolean(settings.dragBanMenuEnabled);
+        const structureAiCheckbox = document.getElementById('ttotto-structure-ai');
+        if (structureAiCheckbox) structureAiCheckbox.checked = Boolean(settings.dragStructureAi);
+        document.getElementById('ttotto-smart-enabled').checked = settings.smartAnalysis;
+        document.getElementById('ttotto-smart-interval').value = String(settings.smartInterval);
+        document.getElementById('ttotto-max-patterns').value = String(settings.maxInjectedPatterns);
+        document.getElementById('ttotto-cross-memory-enabled').checked = Boolean(settings.crossChatMemoryEnabled);
+        document.getElementById('ttotto-exclude-all-tags').checked = Boolean(settings.excludeAllTaggedBlocks);
+        document.getElementById('ttotto-excluded-tags').value = settings.excludedTags;
+        document.getElementById('ttotto-excluded-classes').value = settings.excludedClasses;
+        document.getElementById('ttotto-custom-exclusions').hidden = Boolean(settings.excludeAllTaggedBlocks);
+        renderRepetitionExclusions(settings);
+        renderBanManager();
     }
-    const strongBanCheckbox = document.getElementById('ttotto-ban-prevention-strong');
-    if (strongBanCheckbox) strongBanCheckbox.checked = Boolean(settings.banPreventionStrong);
-    const preserveLengthCheckbox = document.getElementById('ttotto-ban-preserve-length');
-    if (preserveLengthCheckbox) preserveLengthCheckbox.checked = Boolean(settings.banPreserveLength);
-    for (const [id, key] of [['ttotto-ban-prompt-mimo', 'banPromptMimo'], ['ttotto-echo-prompt-mimo', 'echoPromptMimo']]) {
-        const checkbox = document.getElementById(id);
-        if (checkbox) checkbox.checked = Boolean(settings[key]);
-    }
-    for (const [id, key] of [['ttotto-response-guard-enabled', 'responseGuardEnabled'],
-        ['ttotto-response-guard-ban', 'responseGuardBan'], ['ttotto-response-guard-echo', 'responseGuardEcho']]) {
-        const element = document.getElementById(id);
-        if (element) element.checked = Boolean(settings[key]);
-    }
-    const rewriteSelect = document.getElementById('ttotto-response-guard-rewrites');
-    if (rewriteSelect) rewriteSelect.value = String(settings.responseGuardMaxRewrites);
-    const confidenceSelect = document.getElementById('ttotto-response-guard-confidence');
-    if (confidenceSelect) confidenceSelect.value = String(settings.responseGuardMinConfidence);
-    const jevProviderSelect = document.getElementById('ttotto-jev-provider');
-    if (jevProviderSelect) jevProviderSelect.value = settings.jevProvider;
-    const jevKeyLabel = document.getElementById('ttotto-jev-key-label');
-    if (jevKeyLabel) jevKeyLabel.textContent = settings.jevProvider === 'nanogpt' ? 'NanoGPT API 키' : 'TypeSafe API 키';
-    const jevKeyInput = document.getElementById('ttotto-jev-key');
-    if (jevKeyInput) jevKeyInput.placeholder = settings.jevProvider === 'nanogpt' ? 'NanoGPT API 키 입력' : 'TypeSafe API 키 입력';
-    const keyStatus = document.getElementById('ttotto-jev-key-status');
-    if (keyStatus && !keyStatus.dataset.testing) keyStatus.textContent = readJevKey() ? '이 브라우저에 또또 키가 저장되어 있어요.' : 'Jev API 키를 연결해 주세요.';
-    renderResponseGuardReport();
-    const metagamingCheckbox = document.getElementById('ttotto-metagaming-prompt-enabled');
-    if (metagamingCheckbox) metagamingCheckbox.checked = Boolean(settings.metagamingPromptEnabled);
-    const characterAiCheckbox = document.getElementById('ttotto-character-ai-prompt-enabled');
-    if (characterAiCheckbox) characterAiCheckbox.checked = Boolean(settings.characterAiPromptEnabled);
-    renderPromptPlacements(settings);
-    renderPromptOrder(settings);
-    const dragBanMenuCheckbox = document.getElementById('ttotto-drag-ban-menu-enabled');
-    if (dragBanMenuCheckbox) dragBanMenuCheckbox.checked = Boolean(settings.dragBanMenuEnabled);
-    const structureAiCheckbox = document.getElementById('ttotto-structure-ai');
-    if (structureAiCheckbox) structureAiCheckbox.checked = Boolean(settings.dragStructureAi);
-    document.getElementById('ttotto-smart-enabled').checked = settings.smartAnalysis;
-    document.getElementById('ttotto-smart-interval').value = String(settings.smartInterval);
-    document.getElementById('ttotto-max-patterns').value = String(settings.maxInjectedPatterns);
-    document.getElementById('ttotto-cross-memory-enabled').checked = Boolean(settings.crossChatMemoryEnabled);
-    document.getElementById('ttotto-exclude-all-tags').checked = Boolean(settings.excludeAllTaggedBlocks);
-    document.getElementById('ttotto-excluded-tags').value = settings.excludedTags;
-    document.getElementById('ttotto-excluded-classes').value = settings.excludedClasses;
-    document.getElementById('ttotto-custom-exclusions').hidden = Boolean(settings.excludeAllTaggedBlocks);
-    renderRepetitionExclusions(settings);
-    document.getElementById('ttotto-pattern-count').textContent = String(enabled ? analysis.patterns.length : 0);
-    document.getElementById('ttotto-scope-summary').textContent = `${settings.crossChatMemoryEnabled ? '현재+지난 채팅' : '현재 채팅'} 최근 AI 답변 ${settings.windowSize}개 기준 · 서술 ${settings.narrationEnabled ? '켬' : '끔'} · 대사 ${settings.dialogueEnabled ? '켬' : '끔'} · 에코 ${isEchoPreventionEnabled(settings) ? (settings.echoPromptMimo ? '미모ver' : settings.echoPreventionStrong ? '강화' : '방지') : '허용'}`;
 
-    renderPatterns(enabled ? analysis.patterns : []);
-    const previewPrompt = enabled
-        ? buildCompleteGenerationInjection(analysis.prompt, settings, 'normal', null, getContext().chat)
-        : '';
-    document.getElementById('ttotto-prompt-text').textContent = previewPrompt || '현재 주입할 내용이 없어요.';
-    updatePromptMetrics(previewPrompt);
-    document.getElementById('ttotto-run-smart').disabled = smartRunning || !settings.smartAnalysis || !state;
-    const skip = document.getElementById('ttotto-skip-once');
-    skip.disabled = !state;
-    skip.textContent = state?.skipNextGeneration ? '다음 생성 쉬는 중 · 취소' : '다음 생성만 쉬기';
-    renderBanManager();
-    updateBanWarning(state);
-    updateSmartStatus(state);
+    if (patternsVisible) {
+        renderResponseGuardReport();
+        document.getElementById('ttotto-pattern-count').textContent = String(enabled ? analysis.patterns.length : 0);
+        document.getElementById('ttotto-scope-summary').textContent = `${settings.crossChatMemoryEnabled ? '현재+지난 채팅' : '현재 채팅'} 최근 AI 답변 ${settings.windowSize}개 기준 · 서술 ${settings.narrationEnabled ? '켬' : '끔'} · 대사 ${settings.dialogueEnabled ? '켬' : '끔'} · 에코 ${isEchoPreventionEnabled(settings) ? (settings.echoPromptMimo ? '미모ver' : settings.echoPreventionStrong ? '강화' : '방지') : '허용'}`;
+
+        renderPatterns(enabled ? analysis.patterns : []);
+        if (!document.getElementById('ttotto-prompt-preview').hidden) {
+            const previewPrompt = enabled
+                ? buildCompleteGenerationInjection(analysis.prompt, settings, 'normal', null, getContext().chat)
+                : '';
+            document.getElementById('ttotto-prompt-text').textContent = previewPrompt || '현재 주입할 내용이 없어요.';
+            updatePromptMetrics(previewPrompt);
+        }
+        document.getElementById('ttotto-run-smart').disabled = smartRunning || !settings.smartAnalysis || !state;
+        const skip = document.getElementById('ttotto-skip-once');
+        skip.disabled = !state;
+        skip.textContent = state?.skipNextGeneration ? '다음 생성 쉬는 중 · 취소' : '다음 생성만 쉬기';
+        updateBanWarning(state);
+        updateSmartStatus(state);
+    }
 }
 
 function populateProfiles() {
@@ -3525,7 +3555,7 @@ async function confirmAction(title, message) {
 
 function bindUi() {
     document.querySelectorAll('#ttotto-settings [data-ttotto-tab]').forEach((button) => {
-        button.addEventListener('click', () => setTab(button.dataset.ttottoTab));
+        button.addEventListener('click', () => { setTab(button.dataset.ttottoTab); updateUi(); });
     });
 
     bindSetting('ttotto-window-size', 'windowSize', Number);
@@ -3743,6 +3773,7 @@ function bindUi() {
         const preview = document.getElementById('ttotto-prompt-preview');
         preview.hidden = !preview.hidden;
         event.currentTarget.textContent = preview.hidden ? '주입문 보기' : '주입문 닫기';
+        if (!preview.hidden) updateUi();
     });
 
     document.getElementById('ttotto-refresh').addEventListener('click', () => {
@@ -4383,6 +4414,7 @@ function ttottoClosePopup() {
         settingsHomeParent.append(panel);
     }
     popupOpen = false;
+    updateUi();
 }
 
 function ttottoAddWandButton() {
@@ -4413,6 +4445,7 @@ function ttottoRemoveWandButton() {
 async function initializeUi() {
     if (document.getElementById('ttotto-settings')) {
         uiReady = true;
+        observeUiVisibility();
         ttottoAddWandButton();
         syncDragBanHandlers();
         return;
@@ -4424,6 +4457,7 @@ async function initializeUi() {
     container.insertAdjacentHTML('beforeend', html);
     uiReady = true;
     bindUi();
+    observeUiVisibility();
     populateProfiles();
     ttottoAddWandButton();
     syncDragBanHandlers();
@@ -4617,6 +4651,8 @@ export function onDisable() {
 }
 
 export function onClean() {
+    uiVisibilityObserver?.disconnect();
+    uiVisibilityObserver = null;
     try { globalThis.localStorage?.removeItem(JEV_KEY_STORAGE); globalThis.localStorage?.removeItem(NANOGPT_JEV_KEY_STORAGE); } catch { /* browser policy */ }
     ttottoClosePopup();
     ttottoRemoveWandButton();
